@@ -1,0 +1,86 @@
+services:
+  # Redis for LiveKit coordination and Egress
+  redis:
+    image: redis:7-alpine
+    container_name: livekit-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - atomquest-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+
+  # Self-hosted LiveKit server (Apache 2.0 open-source media server)
+  # This is NOT a third-party hosted API - it's software we own and operate
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: livekit-server
+    ports:
+      - "7880:7880"      # WebSocket
+      - "7881:7881"      # TCP fallback
+      - "50000-50100:50000-50100/udp"  # Media (RTP/SRTP)
+    volumes:
+      - ./livekit/livekit.yaml:/etc/livekit.yaml
+    command: --config /etc/livekit.yaml
+    networks:
+      - atomquest-network
+    restart: unless-stopped
+    depends_on:
+      - redis
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Allow egress to reach host
+
+  # Self-hosted LiveKit Egress for recording
+  livekit-egress:
+    image: livekit/egress:latest
+    container_name: livekit-egress
+    environment:
+      - EGRESS_CONFIG_FILE=/etc/egress.yaml
+    volumes:
+      - ./livekit/egress.yaml:/etc/egress.yaml
+      - ./backend/recordings:/out
+    networks:
+      - atomquest-network
+    depends_on:
+      - livekit
+      - redis
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Allow egress to reach host's 192.168.0.104
+
+  # Backend API server
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: atomquest-backend
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - DATABASE_URL=file:/app/data/atomquest.db
+      - LIVEKIT_URL=ws://livekit:7880
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
+      - JWT_SECRET=${JWT_SECRET}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+    volumes:
+      - backend-data:/app/data
+      - ./backend/recordings:/app/recordings
+    networks:
+      - atomquest-network
+    depends_on:
+      - livekit
+      - livekit-egress
+    restart: unless-stopped
+
+networks:
+  atomquest-network:
+    driver: bridge
+
+volumes:
+  backend-data:
+  redis-data:

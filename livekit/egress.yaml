@@ -1,0 +1,15 @@
+# Self-hosted LiveKit Egress configuration for recording
+api_key: devkey
+api_secret: secret
+ws_url: ws://livekit:7880
+redis:
+  address: redis:6379
+health_port: 9090
+
+# Output directory for recordings
+file_output:
+  local: true
+  output_directory: /out
+
+logging:
+  level: info

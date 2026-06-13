@@ -1,0 +1,36 @@
+# Self-hosted LiveKit server configuration
+# This is open-source (Apache 2.0) software running on our own infrastructure
+port: 7880
+bind_addresses:
+  - "0.0.0.0"
+
+rtc:
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+  tcp_port: 7881
+  # RECORDING FIX: Empty node_ip lets LiveKit auto-detect internal Docker IP
+  # Egress container can now reach LiveKit via Docker networking
+  node_ip: ""
+
+redis:
+  address: redis:6379
+
+keys:
+  # These should match LIVEKIT_API_KEY and LIVEKIT_API_SECRET in .env
+  devkey: secret
+
+room:
+  auto_create: true
+  empty_timeout: 300  # 5 minutes
+  max_participants: 10
+
+# BUG 11 FIX: Webhook configuration for recording and participant events
+webhook:
+  api_key: devkey
+  urls:
+    - http://host.docker.internal:3001/webhook/livekit
+
+logging:
+  level: info
+  sample: false
